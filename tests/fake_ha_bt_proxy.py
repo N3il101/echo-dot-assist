@@ -4,8 +4,8 @@ the controller of tests/fake_improv.py on a pseudo terminal (HASSMIC_BT_DEV), wh
 Home Assistant (aioesphomeapi) finds the proxy in the device info, subscribes, and the controller's advertisements
 reach it, and a tag connects; switched off, the links close, the scan and the tag's link end, the device info names no
 proxy, and subscriptions, slots and connection requests are refused, while Bluetooth audio's entity and the setup from
-a phone (Improv advertising) stay; on again, all of it is back.  Issue #167: a link comes up at 30-50 ms and is moved to
-ESPHome's 8.75-11.25 ms once up, unless the device asked for parameters of its own; HA's GATT requests pause the scan,
+a phone (Improv advertising) stay; on again, all of it is back.  Issue #167: a link comes up at 30-50 ms and stays there
+(this build: upstream moves it to ESPHome's 8.75-11.25 ms), a device's own parameters no faster than 30 ms; HA's GATT requests pause the scan,
 which comes back a second after the last."""
 import asyncio, struct, tempfile, threading
 from aioesphomeapi import APIClient, BluetoothScannerMode, BluetoothScannerState
@@ -96,7 +96,8 @@ async def main(e):
     par = [p for op, p in ctl.ops if op == OP_CONNECT][-1]
     check(struct.unpack("<HH", par[13:17]) == (24, 40), f"connected at 30-50 ms: {struct.unpack('<HH', par[13:17])}")
     updates = lambda since=0: [struct.unpack("<HH", p[2:6]) for op, p in ctl.ops[since:] if op == OP_CONN_UPDATE]
-    check(await until(lambda: updates() == [(7, 9)], 3), f"once up, moved to 8.75-11.25 ms, as ESPHome's proxy: {updates()}")
+    await asyncio.sleep(1.5)                    # this build: no link faster than 30 ms (ble.c FAST_MIN), so no move to 8.75 ms
+    check(all(mn >= 24 for mn, mx in updates()), f"once up, no faster than 30 ms (the Dot 2's scan keeps its air time): {updates()}")
 
     # ---- issue #167: HA's requests pause the scan (gatt_busy), a second after the last it scans again
     check(await until(ctl.scanning), "connected: scanning again")
